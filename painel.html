@@ -327,6 +327,52 @@
             </form>
         </details>
 
+        <details id="gestao-grade" class="app-card painel-secao" hidden>
+            <summary>Horários das aulas</summary>
+            <form id="form-grade-site" class="app-form">
+                <label for="grade-dia">Dia da semana</label>
+                <select id="grade-dia"></select>
+                <label for="grade-grupo">Turma</label>
+                <select id="grade-grupo">
+                    <option value="adulto">Jiu-Jitsu adulto</option>
+                    <option value="infantil">Jiu-Jitsu infantil</option>
+                </select>
+                <label for="grade-hora">Horário</label>
+                <input id="grade-hora" type="time" required>
+                <label for="grade-formato">Formato</label>
+                <select id="grade-formato"><option>Gi</option><option>NoGi</option></select>
+                <div>
+                    <button id="grade-aplicar" type="submit" class="btn-mini btn-confirm">Adicionar horário</button>
+                    <button id="grade-cancelar" type="button" class="btn-mini btn-cancel" hidden>Cancelar edição</button>
+                </div>
+            </form>
+            <div class="table-responsive">
+                <table class="app-table">
+                    <thead><tr><th>Dia</th><th>Turma</th><th>Horário</th><th>Formato</th><th>Ações</th></tr></thead>
+                    <tbody id="grade-lista"></tbody>
+                </table>
+            </div>
+            <button id="grade-salvar" type="button" class="btn-smais" disabled>Salvar horários</button>
+            <p id="grade-feedback" role="status"></p>
+        </details>
+
+        <details id="gestao-links" class="app-card painel-secao" hidden>
+            <summary>Endereço e redes sociais</summary>
+            <form id="form-links-site" class="app-form">
+                <label for="site-link-mapa">Link do endereço no Google Maps</label>
+                <input id="site-link-mapa" name="mapa" type="url">
+                <label for="site-link-instagram">Link do Instagram</label>
+                <input id="site-link-instagram" name="instagram" type="url">
+                <label for="site-link-whatsapp">Link do WhatsApp</label>
+                <input id="site-link-whatsapp" name="whatsapp" type="url">
+                <label for="site-link-youtube">Link do YouTube</label>
+                <input id="site-link-youtube" name="youtube" type="url">
+                <p>Deixe um campo vazio para usar o link original.</p>
+                <button type="submit" class="btn-smais" disabled>Salvar links</button>
+                <p id="links-site-feedback" role="status"></p>
+            </form>
+        </details>
+
         <div id="rbac-role-notice" style="display:none;margin-bottom:2rem;"></div>
 
         <!-- KPIs -->

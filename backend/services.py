@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from backend.grade import DIAS, horarios_experimentais
+from backend.grade import DIAS, carregar_grade, horarios_experimentais
 from backend.models import AgendamentoExperimental, MensagemContato, Turma, User
 from backend.repositories import (
     AgendamentoRepository,
@@ -56,19 +56,20 @@ def seed_initial_data(db: Session) -> None:
                 papel=papel,
             )
 
-    sincronizar_turmas_experimentais(db)
+    sincronizar_turmas_experimentais(db, carregar_grade(db))
+    db.commit()
 
 
-def turmas_da_grade():
+def turmas_da_grade(grade):
     resultado = {}
-    for (grupo, hora, formato), dias in horarios_experimentais().items():
+    for (grupo, hora, formato), dias in horarios_experimentais(grade).items():
         modalidade = f"Jiu-Jitsu {grupo.capitalize()} ({formato})"
         dias_semana = " e ".join(DIAS[dia] for dia in dias)
         resultado[(modalidade, dias_semana, hora)] = dias
     return resultado
 
 
-def sincronizar_turmas_experimentais(db: Session) -> None:
+def sincronizar_turmas_experimentais(db: Session, grade, anterior=None) -> None:
     # Identifica os horários antigos criados pelo sistema sem excluir seus agendamentos.
     antigas = {
         ("Jiu-Jitsu Adulto", "Segunda a Sexta", "19:30 - 21:00"),
@@ -77,14 +78,22 @@ def sincronizar_turmas_experimentais(db: Session) -> None:
         ("Submission / No-Gi", "Quarta e Sexta", "21:00 - 22:00"),
     }
     modalidades_encerradas = {"judô adulto", "judô infantil", "judo adulto", "judo infantil"}
+    atuais = turmas_da_grade(grade).keys()
+    anteriores = turmas_da_grade(anterior).keys() if anterior is not None else atuais
+    removidas = anteriores - atuais
+    acrescentadas = atuais - anteriores
     existentes = set()
+    reativadas = set()
     for turma in TurmaRepository.list_all(db, apenas_ativas=False):
         chave = (turma.modalidade, turma.dias_semana, turma.horario)
         existentes.add(chave)
-        if chave in antigas or turma.modalidade.strip().casefold() in modalidades_encerradas:
+        if chave in removidas or chave in antigas or turma.modalidade.strip().casefold() in modalidades_encerradas:
             turma.ativa = False
+        elif chave in acrescentadas and chave not in reativadas:
+            turma.ativa = True
+            reativadas.add(chave)
 
-    for modalidade, dias, hora in sorted(turmas_da_grade().keys() - existentes):
+    for modalidade, dias, hora in sorted(atuais - existentes):
         adulto = modalidade.startswith("Jiu-Jitsu Adulto")
         db.add(Turma(
             modalidade=modalidade,
@@ -94,7 +103,6 @@ def sincronizar_turmas_experimentais(db: Session) -> None:
             instrutor="Mestre Erick Behrend" if adulto else "Prof. Erick Behrend",
             capacidade_maxima=25 if adulto else 20,
         ))
-    db.commit()
 
 
 class AuthService:
@@ -196,7 +204,7 @@ class AgendamentoService:
                 detail="Turma selecionada não existe ou está inativa.",
             )
 
-        dias = turmas_da_grade().get((turma.modalidade, turma.dias_semana, turma.horario))
+        dias = turmas_da_grade(carregar_grade(db)).get((turma.modalidade, turma.dias_semana, turma.horario))
         if dias is not None and date.fromisoformat(dados.data_aula).weekday() not in dias:
             raise HTTPException(422, f"Escolha uma data em que esta turma treina: {turma.dias_semana}.")
 

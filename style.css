@@ -2254,3 +2254,15 @@ align-self: start;
 #tema-feedback {
     font-size: 1.5rem;
 }
+
+#gestao-grade[hidden],
+#gestao-links[hidden],
+#grade-cancelar[hidden],
+iframe.map[hidden] {
+    display: none;
+}
+
+#grade-feedback,
+#links-site-feedback {
+    font-size: 1.5rem;
+}

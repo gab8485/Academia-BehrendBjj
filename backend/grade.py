@@ -1,5 +1,9 @@
 """Grade semanal usada nas aulas experimentais e nas confirmações."""
 
+from sqlalchemy import Column, Integer, JSON
+from backend.database import Base
+
+
 SEG_QUA = (
     ("adulto", "06:15", "Gi"), ("adulto", "10:15", "NoGi"),
     ("adulto", "12:15", "Gi"), ("adulto", "17:30", "NoGi"),
@@ -26,9 +30,37 @@ GRADE = {
 DIAS = ("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
 
 
-def horarios_experimentais():
+def horarios_experimentais(grade):
     horarios = {}
-    for dia, aulas in GRADE.items():
+    for dia, aulas in sorted(grade.items()):
         for grupo, hora, formato in aulas:
             horarios.setdefault((grupo, hora, formato), []).append(dia)
     return horarios
+
+
+def listar_horarios(grade):
+    return [
+        {"dia": dia, "grupo": grupo, "hora": hora, "formato": formato}
+        for dia, aulas in sorted(grade.items())
+        for grupo, hora, formato in sorted(aulas, key=lambda aula: (aula[1], aula[0]))
+    ]
+
+
+class GradeSite(Base):
+    __tablename__ = "grade_site"
+
+    id = Column(Integer, primary_key=True)
+    versao = Column(Integer, nullable=False)
+    horarios = Column(JSON, nullable=False)
+
+
+def grade_de_horarios(horarios):
+    grade = {}
+    for item in horarios:
+        grade.setdefault(item["dia"], []).append((item["grupo"], item["hora"], item["formato"]))
+    return grade
+
+
+def carregar_grade(db):
+    registro = db.get(GradeSite, 1)
+    return grade_de_horarios(registro.horarios) if registro is not None else GRADE

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database import Base, SessionLocal, engine, get_db, migrar_faixa_usuarios
+from backend.configuracao_site import router as configuracao_site_router
 from backend.models import User
 from backend.eventos import router as eventos_router
 from backend.midias import ArquivosMidia, router as midias_router
@@ -78,6 +79,7 @@ def manifesto_app():
     )
 
 app.include_router(presencas_router)
+app.include_router(configuracao_site_router)
 app.include_router(eventos_router)
 app.include_router(textos_router)
 app.include_router(tema_router)
