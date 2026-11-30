@@ -1,6 +1,6 @@
 """Grade semanal usada nas aulas experimentais e nas confirmações."""
 
-from sqlalchemy import Column, Integer, JSON
+from sqlalchemy import Column, Integer, JSON, String
 from backend.database import Base
 
 
@@ -63,4 +63,33 @@ def grade_de_horarios(horarios):
 
 def carregar_grade(db):
     registro = db.get(GradeSite, 1)
-    return grade_de_horarios(registro.horarios) if registro is not None else GRADE
+    grade = grade_de_horarios(registro.horarios) if registro is not None else GRADE
+    return filtrar_grade(grade, modalidades_excluidas(db))
+
+
+MODALIDADES_ORIGINAIS = {
+    "jiujitsuadulto": "Jiu-Jitsu Adulto",
+    "jiujitsuinfantil": "Jiu-Jitsu Infantil",
+    "nogi": "NoGi",
+}
+
+
+class ModalidadeOriginalExcluida(Base):
+    __tablename__ = "modalidades_originais_excluidas"
+
+    chave = Column(String(30), primary_key=True)
+
+
+def modalidades_excluidas(db):
+    return set(db.scalars(db.query(ModalidadeOriginalExcluida.chave).statement))
+
+
+def chave_modalidade_original(grupo, formato):
+    return "nogi" if formato == "NoGi" else f"jiujitsu{grupo}"
+
+
+def filtrar_grade(grade, excluidas):
+    return {
+        dia: [aula for aula in aulas if chave_modalidade_original(aula[0], aula[2]) not in excluidas]
+        for dia, aulas in grade.items()
+    }

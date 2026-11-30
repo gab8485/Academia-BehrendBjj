@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import Base, SessionLocal, engine, get_db, migrar_faixa_usuarios
 from backend.configuracao_site import router as configuracao_site_router
+from backend.grade import MODALIDADES_ORIGINAIS, ModalidadeOriginalExcluida
 from backend.models import User
 from backend.eventos import router as eventos_router
 from backend.modalidades import router as modalidades_router
@@ -367,7 +368,7 @@ def serve_index():
 
 
 @app.get("/{filename}", include_in_schema=False)
-def serve_static_pages(filename: str):
+def serve_static_pages(filename: str, db: Session = Depends(get_db)):
     """Serve páginas HTML e CSS da raiz com proteção contra Path Traversal (OWASP A01)."""
     allowed_files = {
         "index.html",
@@ -389,6 +390,9 @@ def serve_static_pages(filename: str):
     }
     if filename == "endereco.html" and (PROJECT_ROOT / "endereço.html").exists():
         return FileResponse(PROJECT_ROOT / "endereço.html")
+    chave = filename.removesuffix(".html")
+    if chave in MODALIDADES_ORIGINAIS and db.get(ModalidadeOriginalExcluida, chave):
+        return Response(status_code=404, content="Modalidade não encontrada.")
     if filename in allowed_files and (PROJECT_ROOT / filename).is_file():
         return FileResponse(PROJECT_ROOT / filename)
     return Response(status_code=status.HTTP_404_NOT_FOUND, content="Página não encontrada.")

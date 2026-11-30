@@ -855,7 +855,7 @@ function iniciarConfiguracaoSite() {
 
     const quadros = document.querySelectorAll("[data-grade]");
     if (quadros.length) {
-        void acessar("grade").then(({ horarios }) => {
+        void acessar("grade").then(({ horarios, modalidades_excluidas = [] }) => {
             for (const quadro of quadros) {
                 const lista = quadro.querySelector("dl");
                 lista.replaceChildren();
@@ -877,6 +877,7 @@ function iniciarConfiguracaoSite() {
                     horarios.textContent = horariosDoDia;
                     lista.append(titulo, horarios);
                 }
+                quadro.hidden = !conjuntos.size && modalidades_excluidas.includes(`jiujitsu${quadro.dataset.grade}`);
                 if (!conjuntos.size) {
                     const aviso = document.createElement("dd");
                     aviso.textContent = "Nenhum horário cadastrado.";
@@ -1014,6 +1015,14 @@ function iniciarConfiguracaoSite() {
         }
     }
 
+    document.addEventListener("grade-site-alterada", () => {
+        grade = undefined;
+        alterada = false;
+        limparHorario();
+        desenharGrade();
+        painelGrade.open = false;
+    });
+
     painelGrade.addEventListener("toggle", async () => {
         if (!painelGrade.open || painelGrade.hidden || ocupado || alterada) return;
         ocupado = true;
@@ -1038,6 +1047,11 @@ function iniciarConfiguracaoSite() {
             dia: Number(campos.dia.value), grupo: campos.grupo.value,
             hora: campos.hora.value, formato: campos.formato.value,
         };
+        const original = novo.formato === "NoGi" ? "nogi" : `jiujitsu${novo.grupo}`;
+        if (grade.modalidades_excluidas?.includes(original)) {
+            feedbackGrade.textContent = "Essa modalidade foi excluída.";
+            return;
+        }
         if (grade.horarios.some(h => h !== editando && h.dia === novo.dia && h.grupo === novo.grupo && h.hora === novo.hora)) {
             feedbackGrade.textContent = "Já existe um horário para essa turma nesse dia e hora.";
             return;
