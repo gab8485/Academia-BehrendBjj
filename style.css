@@ -2353,6 +2353,8 @@ iframe.map[hidden] {
     text-align: center;
 }
 
+#form-modalidade [hidden],
+#modalidade-editar[hidden],
 #form-modalidade[hidden],
 .grade-aulas-card[hidden] {
     display: none;
