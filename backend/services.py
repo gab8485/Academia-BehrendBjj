@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.grade import DIAS, carregar_grade, horarios_experimentais
+from backend.modalidades import TurmaModalidade
 from backend.models import AgendamentoExperimental, MensagemContato, Turma, User
 from backend.repositories import (
     AgendamentoRepository,
@@ -84,7 +85,10 @@ def sincronizar_turmas_experimentais(db: Session, grade, anterior=None) -> None:
     acrescentadas = atuais - anteriores
     existentes = set()
     reativadas = set()
+    turmas_de_modalidades = set(db.scalars(db.query(TurmaModalidade.turma_id).statement))
     for turma in TurmaRepository.list_all(db, apenas_ativas=False):
+        if turma.id in turmas_de_modalidades:
+            continue
         chave = (turma.modalidade, turma.dias_semana, turma.horario)
         existentes.add(chave)
         if chave in removidas or chave in antigas or turma.modalidade.strip().casefold() in modalidades_encerradas:
@@ -205,6 +209,10 @@ class AgendamentoService:
             )
 
         dias = turmas_da_grade(carregar_grade(db)).get((turma.modalidade, turma.dias_semana, turma.horario))
+        vinculo = db.query(TurmaModalidade.dia).filter_by(turma_id=turma.id).first()
+        if vinculo:
+            dias = [vinculo.dia]
+
         if dias is not None and date.fromisoformat(dados.data_aula).weekday() not in dias:
             raise HTTPException(422, f"Escolha uma data em que esta turma treina: {turma.dias_semana}.")
 
