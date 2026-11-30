@@ -823,10 +823,284 @@ function configurarTemaSite() {
     atualizarEditor();
 }
 
+function iniciarConfiguracaoSite() {
+    const dias = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+    const grupos = { adulto: "Jiu-Jitsu adulto", infantil: "Jiu-Jitsu infantil" };
+
+    async function acessar(recurso, dados) {
+        const opcoes = { cache: "no-store" };
+        if (dados !== undefined) {
+            opcoes.method = "PUT";
+            opcoes.headers = {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${sessionStorage.getItem("behrend_token")}`,
+            };
+            opcoes.body = JSON.stringify(dados);
+        }
+        const resposta = await fetch(`${API_BASE}/configuracao-site/${recurso}`, opcoes);
+        const resultado = await resposta.json();
+        if (!resposta.ok) {
+            const detalhe = resultado.detail;
+            throw new Error(typeof detalhe === "string" ? detalhe : detalhe?.[0]?.msg || "Não foi possível atualizar a configuração.");
+        }
+        return resultado;
+    }
+
+    const quadros = document.querySelectorAll("[data-grade]");
+    if (quadros.length) {
+        void acessar("grade").then(({ horarios }) => {
+            for (const quadro of quadros) {
+                const lista = quadro.querySelector("dl");
+                lista.replaceChildren();
+                const conjuntos = new Map();
+                for (let dia = 0; dia < dias.length; dia++) {
+                    const aulas = horarios.filter(h => h.dia === dia && h.grupo === quadro.dataset.grade);
+                    if (!aulas.length) continue;
+                    const texto = aulas.map(({ hora, formato }) => {
+                        const [horas, minutos] = hora.split(":");
+                        return `${horas}h${minutos === "00" ? "" : minutos} (${formato})`;
+                    }).join(" · ");
+                    if (!conjuntos.has(texto)) conjuntos.set(texto, []);
+                    conjuntos.get(texto).push(dias[dia]);
+                }
+                for (const [horariosDoDia, diasDoHorario] of conjuntos) {
+                    const titulo = document.createElement("dt");
+                    titulo.textContent = new Intl.ListFormat("pt-BR").format(diasDoHorario);
+                    const horarios = document.createElement("dd");
+                    horarios.textContent = horariosDoDia;
+                    lista.append(titulo, horarios);
+                }
+                if (!conjuntos.size) {
+                    const aviso = document.createElement("dd");
+                    aviso.textContent = "Nenhum horário cadastrado.";
+                    lista.append(aviso);
+                }
+            }
+        }).catch(() => {});
+    }
+
+    const linksCanais = [...document.querySelectorAll("a[href]")].flatMap(link => {
+        const host = new URL(link.href, location.href).hostname.replace(/^www\./, "");
+        const canal = {
+            "wa.me": "whatsapp", "api.whatsapp.com": "whatsapp",
+            "instagram.com": "instagram", "youtube.com": "youtube", "youtu.be": "youtube",
+        }[host];
+        return canal ? [{ link, canal, original: link.getAttribute("href") }] : [];
+    });
+    const mapas = [...document.querySelectorAll("iframe.map")].map(mapa => ({
+        mapa, original: mapa.getAttribute("src"), atalho: document.createElement("a"),
+    }));
+
+    function aplicarLinks(links) {
+        for (const { link, canal, original } of linksCanais) link.href = links[canal] ?? original;
+        for (const { mapa, original, atalho } of mapas) {
+            if (!links.mapa) {
+                if (mapa.getAttribute("src") !== original) mapa.src = original;
+                mapa.hidden = false;
+                atalho.remove();
+                continue;
+            }
+            const endereco = new URL(links.mapa);
+            const incorporavel = endereco.origin === "https://www.google.com" &&
+                endereco.pathname === "/maps/embed";
+            if (incorporavel && mapa.getAttribute("src") !== endereco.href) mapa.src = endereco.href;
+            if (!incorporavel) mapa.removeAttribute("src");
+            mapa.hidden = !incorporavel;
+            atalho.className = "btn-smais";
+            atalho.href = endereco.href;
+            atalho.target = "_blank";
+            atalho.rel = "noopener noreferrer";
+            atalho.textContent = "Abrir endereço no Google Maps";
+            mapa.after(atalho);
+        }
+    }
+
+    if (linksCanais.length || mapas.length) void acessar("links").then(aplicarLinks).catch(() => {});
+
+    const painelGrade = document.getElementById("gestao-grade");
+    const painelLinks = document.getElementById("gestao-links");
+    if (!painelGrade || !painelLinks) return;
+
+    const formGrade = document.getElementById("form-grade-site");
+    const formLinks = document.getElementById("form-links-site");
+    const listaGrade = document.getElementById("grade-lista");
+    const campos = Object.fromEntries(["dia", "grupo", "hora", "formato"].map(nome => [
+        nome, document.getElementById(`grade-${nome}`),
+    ]));
+    const aplicar = document.getElementById("grade-aplicar");
+    const cancelar = document.getElementById("grade-cancelar");
+    const salvarGrade = document.getElementById("grade-salvar");
+    const feedbackGrade = document.getElementById("grade-feedback");
+    const salvarLinks = formLinks.querySelector('button[type="submit"]');
+    const feedbackLinks = document.getElementById("links-site-feedback");
+    let grade;
+    let editando = null;
+    let alterada = false;
+    let ocupado = false;
+    let carregandoLinks = false;
+
+    dias.forEach((dia, indice) => campos.dia.add(new Option(dia, indice)));
+
+    function limparHorario() {
+        editando = null;
+        formGrade.reset();
+        aplicar.textContent = "Adicionar horário";
+        cancelar.hidden = true;
+    }
+
+    function desenharGrade() {
+        listaGrade.replaceChildren();
+        aplicar.disabled = !grade || ocupado;
+        salvarGrade.disabled = !alterada || ocupado;
+        if (!grade) return;
+        for (const horario of grade.horarios) {
+            const linha = listaGrade.insertRow();
+            for (const texto of [dias[horario.dia], grupos[horario.grupo], horario.hora, horario.formato]) {
+                linha.insertCell().textContent = texto;
+            }
+            const acoes = linha.insertCell();
+            for (const [rotulo, classe] of [["Editar", "btn-confirm"], ["Excluir", "btn-delete"]]) {
+                const botao = document.createElement("button");
+                botao.type = "button";
+                botao.className = `btn-mini ${classe}`;
+                botao.textContent = rotulo;
+                botao.disabled = ocupado;
+                botao.addEventListener("click", () => {
+                    if (rotulo === "Excluir") {
+                        if (!window.confirm(`Retirar o horário de ${dias[horario.dia]} às ${horario.hora}?`)) return;
+                        grade.horarios = grade.horarios.filter(item => item !== horario);
+                        if (editando === horario) limparHorario();
+                        marcarAlteracao();
+                    } else {
+                        editando = horario;
+                        for (const [nome, campo] of Object.entries(campos)) campo.value = horario[nome];
+                        aplicar.textContent = "Aplicar edição";
+                        cancelar.hidden = false;
+                        campos.hora.focus();
+                    }
+                });
+                acoes.append(botao);
+            }
+        }
+    }
+
+    function marcarAlteracao() {
+        alterada = true;
+        feedbackGrade.textContent = "Clique em Salvar horários para publicar as alterações.";
+        desenharGrade();
+    }
+
+    function atualizarSessao() {
+        const usuario = JSON.parse(sessionStorage.getItem("behrend_user"));
+        const admin = usuario?.papel === "admin" && sessionStorage.getItem("behrend_token");
+        for (const painel of [painelGrade, painelLinks]) {
+            painel.hidden = !admin;
+            if (!admin) painel.open = false;
+        }
+        if (!admin) {
+            grade = undefined;
+            alterada = false;
+            limparHorario();
+            desenharGrade();
+            formLinks.reset();
+            salvarLinks.disabled = true;
+        }
+    }
+
+    painelGrade.addEventListener("toggle", async () => {
+        if (!painelGrade.open || painelGrade.hidden || ocupado || alterada) return;
+        ocupado = true;
+        desenharGrade();
+        feedbackGrade.textContent = "Carregando horários…";
+        try {
+            grade = await acessar("grade");
+            feedbackGrade.textContent = "";
+        } catch (erro) {
+            feedbackGrade.textContent = erro.message;
+        } finally {
+            ocupado = false;
+            desenharGrade();
+        }
+    });
+
+    cancelar.addEventListener("click", limparHorario);
+    formGrade.addEventListener("submit", evento => {
+        evento.preventDefault();
+        if (!grade || ocupado) return;
+        const novo = {
+            dia: Number(campos.dia.value), grupo: campos.grupo.value,
+            hora: campos.hora.value, formato: campos.formato.value,
+        };
+        if (grade.horarios.some(h => h !== editando && h.dia === novo.dia && h.grupo === novo.grupo && h.hora === novo.hora)) {
+            feedbackGrade.textContent = "Já existe um horário para essa turma nesse dia e hora.";
+            return;
+        }
+        if (editando) Object.assign(editando, novo);
+        else grade.horarios.push(novo);
+        grade.horarios.sort((a, b) => a.dia - b.dia || a.hora.localeCompare(b.hora));
+        limparHorario();
+        marcarAlteracao();
+    });
+
+    salvarGrade.addEventListener("click", async () => {
+        if (!grade || ocupado || !alterada) return;
+        ocupado = true;
+        desenharGrade();
+        try {
+            grade = await acessar("grade", grade);
+            alterada = false;
+            limparHorario();
+            feedbackGrade.textContent = "Horários atualizados.";
+        } catch (erro) {
+            feedbackGrade.textContent = erro.message;
+        } finally {
+            ocupado = false;
+            desenharGrade();
+        }
+    });
+
+    painelLinks.addEventListener("toggle", async () => {
+        if (!painelLinks.open || painelLinks.hidden || carregandoLinks) return;
+        carregandoLinks = true;
+        salvarLinks.disabled = true;
+        try {
+            const links = await acessar("links");
+            for (const campo of formLinks.querySelectorAll("input")) campo.value = links[campo.name] ?? "";
+            feedbackLinks.textContent = "";
+            salvarLinks.disabled = false;
+        } catch (erro) {
+            feedbackLinks.textContent = erro.message;
+        } finally {
+            carregandoLinks = false;
+        }
+    });
+
+    formLinks.addEventListener("submit", async evento => {
+        evento.preventDefault();
+        if (carregandoLinks) return;
+        carregandoLinks = true;
+        salvarLinks.disabled = true;
+        const links = Object.fromEntries([...new FormData(formLinks)].map(([nome, valor]) => [nome, valor.trim() || null]));
+        try {
+            aplicarLinks(await acessar("links", links));
+            feedbackLinks.textContent = "Links atualizados.";
+        } catch (erro) {
+            feedbackLinks.textContent = erro.message;
+        } finally {
+            carregandoLinks = false;
+            salvarLinks.disabled = false;
+        }
+    });
+
+    document.addEventListener("painel-sessao", atualizarSessao);
+    atualizarSessao();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     enrichNavigation();
     setupContactForms();
     setupAgendamentoPage();
     setupPainelPage();
     configurarTemaSite();
+    iniciarConfiguracaoSite();
 });

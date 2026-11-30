@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.database import Base, get_db
-from backend.grade import GRADE
+from backend.grade import carregar_grade
 from backend.models import User
 from backend.security import hash_password, require_roles
 
@@ -51,12 +51,13 @@ class CadastroConta(PerfilConta):
     senha: str = Field(min_length=8, max_length=128)
 
 
-def aulas_da_grade(dias_anteriores: int = 0):
+def aulas_da_grade(db: Session, dias_anteriores: int = 0):
+    grade = carregar_grade(db)
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
     aulas = {}
     for offset in range(-dias_anteriores, 7):
         dia = agora.date() + timedelta(days=offset)
-        for grupo, hora, formato in sorted(GRADE.get(dia.weekday(), ()), key=lambda aula: aula[1]):
+        for grupo, hora, formato in sorted(grade.get(dia.weekday(), ()), key=lambda aula: aula[1]):
             inicio = datetime.fromisoformat(f"{dia}T{hora}").replace(tzinfo=agora.tzinfo)
             aula_id = f"{dia}-{grupo}-{hora.replace(':', '')}"
             aulas[aula_id] = {
@@ -74,7 +75,7 @@ def listar_minhas_aulas(
     aluno: User = Depends(require_roles("aluno")),
     db: Session = Depends(get_db),
 ):
-    aulas = {chave: aula for chave, aula in aulas_da_grade().items() if aula["aberta"]}
+    aulas = {chave: aula for chave, aula in aulas_da_grade(db).items() if aula["aberta"]}
     respostas = {
         row.aula_id: row.resposta
         for row in db.query(ConfirmacaoAula).filter(
@@ -93,7 +94,7 @@ def listar_colegas_confirmados(
     aluno: User = Depends(require_roles("aluno")),
     db: Session = Depends(get_db),
 ):
-    aula = aulas_da_grade().get(aula_id)
+    aula = aulas_da_grade(db).get(aula_id)
     if not aula or not aula["aberta"]:
         raise HTTPException(404, "Aula indisponível para consulta.")
 
@@ -118,7 +119,7 @@ def confirmar_aula(
     aluno: User = Depends(require_roles("aluno")),
     db: Session = Depends(get_db),
 ):
-    aula = aulas_da_grade().get(aula_id)
+    aula = aulas_da_grade(db).get(aula_id)
     if not aula or not aula["aberta"]:
         raise HTTPException(404, "Aula indisponível para confirmação.")
 
@@ -143,8 +144,9 @@ def confirmar_aula(
 @router.get("/gestao/aulas")
 def listar_aulas_gestao(
     gestor: User = Depends(require_roles("admin", "instrutor")),
+    db: Session = Depends(get_db),
 ):
-    return list(aulas_da_grade(dias_anteriores=7).values())
+    return list(aulas_da_grade(db, dias_anteriores=7).values())
 
 
 @router.get("/gestao/aulas/{aula_id}/confirmacoes")
@@ -153,7 +155,7 @@ def listar_confirmacoes(
     gestor: User = Depends(require_roles("admin", "instrutor")),
     db: Session = Depends(get_db),
 ):
-    if aula_id not in aulas_da_grade(dias_anteriores=7):
+    if aula_id not in aulas_da_grade(db, dias_anteriores=7):
         raise HTTPException(404, "Aula não encontrada.")
     registros = db.query(User.nome, ConfirmacaoAula.resposta).join(
         ConfirmacaoAula, ConfirmacaoAula.aluno_id == User.id,
@@ -167,7 +169,7 @@ def listar_presencas(
     gestor: User = Depends(require_roles("admin", "instrutor")),
     db: Session = Depends(get_db),
 ):
-    aulas = aulas_da_grade()
+    aulas = aulas_da_grade(db)
     registros = db.query(ConfirmacaoAula.aula_id, User.nome, User.faixa).join(
         User, User.id == ConfirmacaoAula.aluno_id,
     ).filter(
