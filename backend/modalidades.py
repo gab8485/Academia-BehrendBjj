@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, deferred
 
 from backend.database import Base, get_db
-from backend.grade import DIAS
+from backend.grade import DIAS, MODALIDADES_ORIGINAIS, ModalidadeOriginalExcluida, modalidades_excluidas
 from backend.midias import FOTOS_MB, VIDEOS_MB, preparar_imagem, responder_midia, validar_mp4
 from backend.models import Turma
 from backend.security import require_roles
@@ -121,7 +121,31 @@ def listar_publicadas(response: Response, db: Session = Depends(get_db)):
 @router.get("/api/v1/modalidades/gestao", dependencies=[ADMIN])
 def listar_gestao(response: Response, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
-    return [serializar(*linha) for linha in consulta_modalidades(db).order_by(ModalidadeSite.nome)]
+    originais = [
+        {"id": chave, "nome": nome, "publicada": True, "original": True, "pagina": f"/{chave}.html"}
+        for chave, nome in MODALIDADES_ORIGINAIS.items() if chave not in modalidades_excluidas(db)
+    ]
+    return originais + [serializar(*linha) for linha in consulta_modalidades(db).order_by(ModalidadeSite.nome)]
+
+
+@router.get("/api/v1/modalidades/originais/excluidas")
+def listar_originais_excluidas(response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    return sorted(modalidades_excluidas(db))
+
+
+@router.delete("/api/v1/modalidades/originais/{chave}", status_code=204, dependencies=[ADMIN])
+def excluir_original(chave: str, db: Session = Depends(get_db)):
+    if chave not in MODALIDADES_ORIGINAIS:
+        raise HTTPException(404, "Modalidade não encontrada.")
+    if db.get(ModalidadeOriginalExcluida, chave) is None:
+        db.add(ModalidadeOriginalExcluida(chave=chave))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            if db.get(ModalidadeOriginalExcluida, chave) is None:
+                raise
 
 
 @router.get("/api/v1/modalidades/{slug}")

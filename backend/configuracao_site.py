@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert as insert_sqlite
 from sqlalchemy.orm import Session
 
 from backend.database import Base, get_db
-from backend.grade import GRADE, GradeSite, grade_de_horarios, listar_horarios
+from backend.grade import GRADE, GradeSite, filtrar_grade, grade_de_horarios, listar_horarios, modalidades_excluidas
 from backend.security import require_roles
 from backend.services import sincronizar_turmas_experimentais
 
@@ -67,9 +67,13 @@ def inserir(db: Session, tabela):
 def obter_grade(response: Response, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
     registro = db.get(GradeSite, 1)
-    if registro is None:
-        return {"versao": 0, "horarios": listar_horarios(GRADE)}
-    return {"versao": registro.versao, "horarios": registro.horarios}
+    excluidas = modalidades_excluidas(db)
+    grade = grade_de_horarios(registro.horarios) if registro else GRADE
+    return {
+        "versao": registro.versao if registro else 0,
+        "horarios": listar_horarios(filtrar_grade(grade, excluidas)),
+        "modalidades_excluidas": sorted(excluidas),
+    }
 
 
 @router.put("/grade", dependencies=[ADMIN])
@@ -80,7 +84,11 @@ def salvar_grade(dados: GradeSemanal, db: Session = Depends(get_db)):
         raise HTTPException(409, "A grade foi alterada. Recarregue a página antes de salvar novamente.")
     anterior = grade_de_horarios(registro.horarios) if registro else GRADE
     grade = grade_de_horarios([horario.model_dump() for horario in dados.horarios])
-    horarios = listar_horarios(grade)
+    excluidas = modalidades_excluidas(db)
+    grade_filtrada = filtrar_grade(grade, excluidas)
+    horarios = listar_horarios(grade_filtrada)
+    if len(horarios) != len(dados.horarios):
+        raise HTTPException(422, "A grade contém uma modalidade excluída.")
     versao = dados.versao + 1
     comando = inserir(db, GradeSite).values(id=1, versao=versao, horarios=horarios)
     resultado = db.execute(comando.on_conflict_do_update(
@@ -91,9 +99,9 @@ def salvar_grade(dados: GradeSemanal, db: Session = Depends(get_db)):
     if resultado.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "A grade foi alterada. Recarregue a página antes de salvar novamente.")
-    sincronizar_turmas_experimentais(db, grade, anterior)
+    sincronizar_turmas_experimentais(db, grade_filtrada, anterior)
     db.commit()
-    return {"versao": versao, "horarios": horarios}
+    return {"versao": versao, "horarios": horarios, "modalidades_excluidas": sorted(excluidas)}
 
 
 @router.get("/links")

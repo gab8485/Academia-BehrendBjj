@@ -2352,3 +2352,8 @@ iframe.map[hidden] {
     margin: 12rem auto 3rem;
     text-align: center;
 }
+
+#form-modalidade[hidden],
+.grade-aulas-card[hidden] {
+    display: none;
+}

@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from backend.grade import DIAS, carregar_grade, horarios_experimentais
+from backend.grade import DIAS, carregar_grade, horarios_experimentais, modalidades_excluidas
 from backend.modalidades import TurmaModalidade
 from backend.models import AgendamentoExperimental, MensagemContato, Turma, User
 from backend.repositories import (
@@ -122,6 +122,19 @@ class AuthService:
         return token, user
 
 
+def turma_original_excluida(nome, excluidas):
+    nome = " ".join(nome.casefold().replace("-", " ").split())
+    if nome in {"nogi", "no gi", "jiu jitsu nogi", "jiu jitsu no gi"}:
+        return "nogi" in excluidas
+    for grupo in ("adulto", "infantil"):
+        base = f"jiu jitsu {grupo}"
+        if nome in {f"{base} (nogi)", f"{base} (no gi)"}:
+            return "nogi" in excluidas
+        if nome in {base, f"{base} (gi)"}:
+            return f"jiujitsu{grupo}" in excluidas
+    return False
+
+
 class TurmaService:
     @staticmethod
     def desativar_turma(db: Session, turma_id: int) -> None:
@@ -135,7 +148,11 @@ class TurmaService:
     def listar_turmas(db: Session) -> List[TurmaResponse]:
         turmas = TurmaRepository.list_all(db, apenas_ativas=True)
         resultado: List[TurmaResponse] = []
+        excluidas = modalidades_excluidas(db)
+        vinculadas = set(db.scalars(db.query(TurmaModalidade.turma_id).statement)) if excluidas else set()
         for t in turmas:
+            if t.id not in vinculadas and turma_original_excluida(t.modalidade, excluidas):
+                continue
             ativos = TurmaRepository.count_active_bookings(db, t.id)
             vagas = max(0, t.capacidade_maxima - ativos)
             resultado.append(
@@ -212,6 +229,8 @@ class AgendamentoService:
         vinculo = db.query(TurmaModalidade.dia).filter_by(turma_id=turma.id).first()
         if vinculo:
             dias = [vinculo.dia]
+        elif turma_original_excluida(turma.modalidade, modalidades_excluidas(db)):
+            raise HTTPException(404, "Turma selecionada não existe ou está inativa.")
 
         if dias is not None and date.fromisoformat(dados.data_aula).weekday() not in dias:
             raise HTTPException(422, f"Escolha uma data em que esta turma treina: {turma.dias_semana}.")

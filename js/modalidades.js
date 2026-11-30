@@ -114,6 +114,26 @@ async function mostrarPaginaPublica() {
     }
 }
 
+function ocultarOriginais(excluidas) {
+    const cartoes = { jiujitsuadulto: ".card-adulto", jiujitsuinfantil: ".card-infantil", nogi: ".card-nogi" };
+    const paginas = new Set(excluidas.map(chave => `${chave}.html`));
+    for (const ancora of document.querySelectorAll("a[href]")) {
+        if (ancora.origin === location.origin && paginas.has(ancora.pathname.split("/").pop())) ancora.remove();
+    }
+    for (const chave of excluidas) {
+        if (cartoes[chave]) document.querySelectorAll(cartoes[chave]).forEach(cartao => cartao.remove());
+    }
+    if (servidorLocal && paginas.has(location.pathname.split("/").pop())) location.replace("/index.html");
+}
+
+async function carregarOriginaisExcluidas() {
+    try {
+        ocultarOriginais(await (await acessar("/originais/excluidas")).json());
+    } catch {
+        // Mantém as modalidades originais disponíveis quando a API local está desligada.
+    }
+}
+
 async function mostrarModalidadesNoSite() {
     const menus = document.querySelectorAll(".navbar .dropdown-menu");
     const grade = document.querySelector(".grade-aulas-turmas");
@@ -193,13 +213,14 @@ function iniciarPainelModalidades() {
         form.reset();
         fecharPrevia();
         const item = itens.find(m => String(m.id) === escolha.value);
+        form.hidden = Boolean(item?.original);
         horarios = (item?.horarios ?? []).map(h => ({ ...h }));
         for (const nome of ["nome", "descricao", "instrutor", "publico"]) form.elements[nome].value = item?.[nome] ?? "";
         experimental.checked = item?.experimental ?? false;
         excluir.disabled = !item;
         form.querySelector('[value="rascunho"]').textContent = item?.publicada ? "Retirar do ar e salvar rascunho" : "Salvar rascunho";
         estado.replaceChildren();
-        if (item?.publicada) estado.append("Publicada · ", link("Abrir página", pagina(item.slug)));
+        if (item?.publicada) estado.append("Publicada · ", link("Abrir página", item.original ? item.pagina : pagina(item.slug)));
         desenhar();
     }
 
@@ -290,6 +311,7 @@ function iniciarPainelModalidades() {
 
     form.addEventListener("submit", evento => {
         evento.preventDefault();
+        if (form.hidden) return;
         const id = escolha.value || "0";
         const dados = new FormData(form);
         dados.set("dados", JSON.stringify(obterDados(evento.submitter?.value === "publicar")));
@@ -310,11 +332,17 @@ function iniciarPainelModalidades() {
         if (!id || !window.confirm("Excluir esta modalidade e retirar seus horários do site?")) return;
         void executar(async () => {
             const token = sessao;
-            await acessar(`/gestao/${id}`, { method: "DELETE" }, true);
+            const item = itens.find(m => String(m.id) === id);
+            const rota = item?.original ? "/originais" : "/gestao";
+            await acessar(`${rota}/${id}`, { method: "DELETE" }, true);
             if (token !== sessao) return;
             itens = itens.filter(item => String(item.id) !== id);
             atualizarLista();
             estado.textContent = "Modalidade excluída.";
+            if (item?.original) {
+                ocultarOriginais([id]);
+                document.dispatchEvent(new Event("grade-site-alterada"));
+            }
         });
     });
 
@@ -322,6 +350,7 @@ function iniciarPainelModalidades() {
     atualizarSessao();
 }
 
+void carregarOriginaisExcluidas();
 void mostrarModalidadesNoSite();
 void mostrarPaginaPublica();
 iniciarPainelModalidades();
