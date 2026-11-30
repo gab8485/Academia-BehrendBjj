@@ -78,12 +78,16 @@ def salvar_texto(pagina: str, dados: AlteracaoTexto, db: Session = Depends(get_d
         campo not in chaves or not separador or not re.fullmatch(r"placeholder|[0-9]{1,2}", indice)
     ):
         raise HTTPException(404, "Trecho não encontrado.")
-    if dados.texto is None:
-        db.query(TextoSite).filter_by(pagina=pagina, chave=dados.chave).delete()
+    gravar_texto(db, pagina, dados.chave, dados.texto)
+    db.commit()
+
+
+def gravar_texto(db: Session, pagina: str, chave: str, texto: str | None):
+    if texto is None:
+        db.query(TextoSite).filter_by(pagina=pagina, chave=chave).delete()
     else:
         insert = insert_postgres if db.get_bind().dialect.name == "postgresql" else insert_sqlite
-        comando = insert(TextoSite).values(pagina=pagina, chave=dados.chave, texto=dados.texto)
+        comando = insert(TextoSite).values(pagina=pagina, chave=chave, texto=texto)
         db.execute(comando.on_conflict_do_update(
             index_elements=["pagina", "chave"], set_={"texto": comando.excluded.texto},
         ))
-    db.commit()

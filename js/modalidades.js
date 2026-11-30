@@ -88,7 +88,8 @@ function montarPagina(item, capa, video, previa = false) {
 }
 
 async function acessar(caminho = "", opcoes = {}, admin = false) {
-    const headers = admin ? { Authorization: `Bearer ${sessionStorage.getItem("behrend_token")}` } : {};
+    const headers = new Headers(opcoes.headers);
+    if (admin) headers.set("Authorization", `Bearer ${sessionStorage.getItem("behrend_token")}`);
     const resposta = await fetch(api + caminho, { cache: "no-store", ...opcoes, headers });
     if (!resposta.ok) {
         const dados = await resposta.json().catch(() => null);
@@ -114,14 +115,15 @@ async function mostrarPaginaPublica() {
     }
 }
 
+const cartoesOriginais = { jiujitsuadulto: ".card-adulto", jiujitsuinfantil: ".card-infantil", nogi: ".card-nogi" };
+
 function ocultarOriginais(excluidas) {
-    const cartoes = { jiujitsuadulto: ".card-adulto", jiujitsuinfantil: ".card-infantil", nogi: ".card-nogi" };
     const paginas = new Set(excluidas.map(chave => `${chave}.html`));
     for (const ancora of document.querySelectorAll("a[href]")) {
         if (ancora.origin === location.origin && paginas.has(ancora.pathname.split("/").pop())) ancora.remove();
     }
     for (const chave of excluidas) {
-        if (cartoes[chave]) document.querySelectorAll(cartoes[chave]).forEach(cartao => cartao.remove());
+        if (cartoesOriginais[chave]) document.querySelectorAll(cartoesOriginais[chave]).forEach(cartao => cartao.remove());
     }
     if (servidorLocal && paginas.has(location.pathname.split("/").pop())) location.replace("/index.html");
 }
@@ -129,8 +131,18 @@ function ocultarOriginais(excluidas) {
 async function carregarOriginaisExcluidas() {
     try {
         ocultarOriginais(await (await acessar("/originais/excluidas")).json());
+        atualizarNomesOriginais(await (await acessar("/originais/nomes")).json());
     } catch {
         // Mantém as modalidades originais disponíveis quando a API local está desligada.
+    }
+}
+
+function atualizarNomesOriginais(nomes) {
+    for (const [chave, nome] of Object.entries(nomes)) {
+        for (const ancora of document.querySelectorAll(".dropdown-menu a[href]")) {
+            if (ancora.origin === location.origin && ancora.pathname.endsWith(`/${chave}.html`)) ancora.textContent = nome;
+        }
+        document.querySelector(`${cartoesOriginais[chave]} .price`)?.replaceChildren(nome);
     }
 }
 
@@ -173,10 +185,15 @@ function iniciarPainelModalidades() {
     const adicionar = document.getElementById("modalidade-adicionar-hora");
     const experimental = document.getElementById("modalidade-experimental");
     const prever = document.getElementById("modalidade-prever");
+    const editar = document.getElementById("modalidade-editar");
+    const camposAdicionais = document.getElementById("modalidade-campos-adicionais");
+    const ajudaOriginal = document.getElementById("modalidade-original-ajuda");
+    const rascunho = form.querySelector('[value="rascunho"]');
+    const publicar = form.querySelector('[value="publicar"]');
     const excluir = document.getElementById("modalidade-excluir");
     const previa = document.getElementById("modalidade-previa");
     const estado = document.getElementById("modalidade-feedback");
-    const botoes = [...form.querySelectorAll('[type="submit"]'), prever, excluir, adicionar];
+    const botoes = [...form.querySelectorAll('[type="submit"]'), prever, excluir, adicionar, editar];
     let itens = [];
     let horarios = [];
     let urlsPrevia = [];
@@ -209,16 +226,21 @@ function iniciarPainelModalidades() {
         }
     }
 
-    function preencher() {
+    function preencher(editando = false) {
         form.reset();
         fecharPrevia();
         const item = itens.find(m => String(m.id) === escolha.value);
-        form.hidden = Boolean(item?.original);
+        form.hidden = Boolean(item && !editando);
+        editar.hidden = !item || editando;
+        camposAdicionais.hidden = Boolean(item?.original);
+        ajudaOriginal.hidden = !item?.original;
+        rascunho.hidden = prever.hidden = Boolean(item?.original);
+        publicar.textContent = item?.publicada ? "Salvar alterações" : "Publicar";
         horarios = (item?.horarios ?? []).map(h => ({ ...h }));
         for (const nome of ["nome", "descricao", "instrutor", "publico"]) form.elements[nome].value = item?.[nome] ?? "";
         experimental.checked = item?.experimental ?? false;
         excluir.disabled = !item;
-        form.querySelector('[value="rascunho"]').textContent = item?.publicada ? "Retirar do ar e salvar rascunho" : "Salvar rascunho";
+        rascunho.textContent = item?.publicada ? "Retirar do ar e salvar rascunho" : "Salvar rascunho";
         estado.replaceChildren();
         if (item?.publicada) estado.append("Publicada · ", link("Abrir página", item.original ? item.pagina : pagina(item.slug)));
         desenhar();
@@ -269,7 +291,11 @@ function iniciarPainelModalidades() {
             atualizarLista(escolha.value);
         });
     });
-    escolha.addEventListener("change", preencher);
+    escolha.addEventListener("change", () => preencher());
+    editar.addEventListener("click", () => {
+        preencher(true);
+        form.elements.nome.focus();
+    });
     adicionar.addEventListener("click", () => {
         if (!hora.value) return;
         const novo = { dia: Number(dia.value), hora: hora.value };
@@ -313,6 +339,24 @@ function iniciarPainelModalidades() {
         evento.preventDefault();
         if (form.hidden) return;
         const id = escolha.value || "0";
+        const selecionada = itens.find(m => String(m.id) === id);
+        if (selecionada?.original) {
+            const { nome, descricao } = obterDados();
+            void executar(async () => {
+                const token = sessao;
+                const resposta = await acessar(`/originais/${id}`, {
+                    method: "PUT", body: JSON.stringify({ nome, descricao }),
+                    headers: { "Content-Type": "application/json" },
+                }, true);
+                const item = await resposta.json();
+                if (token !== sessao) return;
+                itens = itens.map(m => m.id === item.id ? item : m);
+                atualizarLista(item.id);
+                atualizarNomesOriginais({ [id]: item.nome });
+                estado.prepend("Alterações salvas. ");
+            });
+            return;
+        }
         const dados = new FormData(form);
         dados.set("dados", JSON.stringify(obterDados(evento.submitter?.value === "publicar")));
         for (const nome of ["nome", "descricao", "instrutor", "publico"]) dados.delete(nome);

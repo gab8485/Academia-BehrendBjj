@@ -1,6 +1,7 @@
 """Modalidades publicadas pelo painel, com página e horários próprios."""
 import re
 import unicodedata
+from html import unescape
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile
@@ -15,6 +16,7 @@ from backend.grade import DIAS, MODALIDADES_ORIGINAIS, ModalidadeOriginalExcluid
 from backend.midias import FOTOS_MB, VIDEOS_MB, preparar_imagem, responder_midia, validar_mp4
 from backend.models import Turma
 from backend.security import require_roles
+from backend.textos import TextoSite, fonte_pagina, gravar_texto
 
 router = APIRouter(tags=["Modalidades"])
 ADMIN = Depends(require_roles("admin"))
@@ -118,13 +120,63 @@ def listar_publicadas(response: Response, db: Session = Depends(get_db)):
     return [serializar(*linha) for linha in consulta_modalidades(db).filter(ModalidadeSite.publicada.is_(True)).order_by(ModalidadeSite.nome)]
 
 
+class EdicaoModalidadeOriginal(BaseModel):
+    nome: str = Field(min_length=2, max_length=80, pattern=r"\S")
+    descricao: str = Field(max_length=8000)
+
+
+def textos_originais(chave, db):
+    pagina = f"{chave}.html"
+    fonte = fonte_pagina(pagina)
+    titulo = re.search(r'class="titulo-modalidade" data-texto="([^"]+)">([^<]*)</h1>', fonte)
+    descricao = re.search(r'<section class="about1" id="about1">(.*?)</section>', fonte, re.S)
+    paragrafos = re.findall(r'<p data-texto="([^"]+)">([^<]*)</p>', descricao[1])
+    salvos = dict(db.query(TextoSite.chave, TextoSite.texto).filter_by(pagina=pagina).all())
+    titulo_id = f"{titulo[1]}:0"
+    valores = [(f"{identificador}:0", salvos.get(f"{identificador}:0", unescape(valor))) for identificador, valor in paragrafos]
+    item = {
+        "id": chave, "nome": salvos.get(titulo_id) or MODALIDADES_ORIGINAIS[chave],
+        "descricao": "\n\n".join(valor for _, valor in valores if valor.strip()),
+        "publicada": True, "original": True, "pagina": f"/{pagina}",
+    }
+    return item, titulo_id, valores
+
+
+@router.get("/api/v1/modalidades/originais/nomes")
+def listar_nomes_originais(response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    excluidas = modalidades_excluidas(db)
+    nomes = {}
+    for chave, nome_original in MODALIDADES_ORIGINAIS.items():
+        if chave not in excluidas:
+            item, _, _ = textos_originais(chave, db)
+            if item["nome"] != nome_original:
+                nomes[chave] = item["nome"]
+    return nomes
+
+
+@router.put("/api/v1/modalidades/originais/{chave}", dependencies=[ADMIN])
+def editar_original(chave: str, dados: EdicaoModalidadeOriginal, db: Session = Depends(get_db)):
+    if chave not in MODALIDADES_ORIGINAIS or db.get(ModalidadeOriginalExcluida, chave):
+        raise HTTPException(404, "Modalidade não encontrada.")
+    item, titulo, paragrafos = textos_originais(chave, db)
+    nome = dados.nome.strip()
+    if len(nome) < 2:
+        raise HTTPException(422, "Informe um nome com pelo menos duas letras ou números.")
+    if nome != item["nome"]:
+        gravar_texto(db, f"{chave}.html", titulo, nome)
+    if dados.descricao.strip() != item["descricao"].strip():
+        for indice, (identificador, _) in enumerate(paragrafos):
+            gravar_texto(db, f"{chave}.html", identificador, dados.descricao.strip() if indice == 0 else "")
+    db.commit()
+    return textos_originais(chave, db)[0]
+
+
 @router.get("/api/v1/modalidades/gestao", dependencies=[ADMIN])
 def listar_gestao(response: Response, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
-    originais = [
-        {"id": chave, "nome": nome, "publicada": True, "original": True, "pagina": f"/{chave}.html"}
-        for chave, nome in MODALIDADES_ORIGINAIS.items() if chave not in modalidades_excluidas(db)
-    ]
+    excluidas = modalidades_excluidas(db)
+    originais = [textos_originais(chave, db)[0] for chave in MODALIDADES_ORIGINAIS if chave not in excluidas]
     return originais + [serializar(*linha) for linha in consulta_modalidades(db).order_by(ModalidadeSite.nome)]
 
 

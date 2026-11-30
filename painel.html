@@ -377,29 +377,33 @@
             <summary>Cadastrar modalidade</summary>
             <label for="modalidade-cadastrada">Modalidades cadastradas</label>
             <select id="modalidade-cadastrada"></select>
+            <button id="modalidade-editar" class="btn-mini btn-confirm" type="button" hidden>Editar modalidade</button>
             <form id="form-modalidade" class="app-form">
                 <label for="modalidade-nome">Nome</label>
                 <input id="modalidade-nome" name="nome" minlength="2" maxlength="80" required>
                 <label for="modalidade-descricao">Descrição</label>
                 <textarea id="modalidade-descricao" name="descricao" rows="5" maxlength="8000"></textarea>
-                <label for="modalidade-publico">Público</label>
-                <input id="modalidade-publico" name="publico" maxlength="100">
-                <label for="modalidade-instrutor">Instrutor</label>
-                <input id="modalidade-instrutor" name="instrutor" maxlength="100">
-                <label for="modalidade-capa">Foto de capa (JPEG, PNG ou WebP, até 8 MB)</label>
-                <input id="modalidade-capa" name="capa" type="file" accept="image/jpeg,image/png,image/webp">
-                <label for="modalidade-video">Vídeo (MP4, até 20 MB)</label>
-                <input id="modalidade-video" name="video" type="file" accept="video/mp4,.mp4">
+                <p id="modalidade-original-ajuda" hidden>Para alterar horários e mídia desta modalidade, use Horários das aulas e Fotos e vídeos do site.</p>
+                <div id="modalidade-campos-adicionais">
+                    <label for="modalidade-publico">Público</label>
+                    <input id="modalidade-publico" name="publico" maxlength="100">
+                    <label for="modalidade-instrutor">Instrutor</label>
+                    <input id="modalidade-instrutor" name="instrutor" maxlength="100">
+                    <label for="modalidade-capa">Foto de capa (JPEG, PNG ou WebP, até 8 MB)</label>
+                    <input id="modalidade-capa" name="capa" type="file" accept="image/jpeg,image/png,image/webp">
+                    <label for="modalidade-video">Vídeo (MP4, até 20 MB)</label>
+                    <input id="modalidade-video" name="video" type="file" accept="video/mp4,.mp4">
 
-                <div>
-                    <label for="modalidade-dia">Dia</label>
-                    <select id="modalidade-dia"></select>
-                    <label for="modalidade-hora">Horário</label>
-                    <input id="modalidade-hora" type="time">
-                    <button id="modalidade-adicionar-hora" class="btn-mini btn-confirm" type="button">Adicionar horário</button>
+                    <div>
+                        <label for="modalidade-dia">Dia</label>
+                        <select id="modalidade-dia"></select>
+                        <label for="modalidade-hora">Horário</label>
+                        <input id="modalidade-hora" type="time">
+                        <button id="modalidade-adicionar-hora" class="btn-mini btn-confirm" type="button">Adicionar horário</button>
+                    </div>
+                    <ul id="modalidade-horarios"></ul>
+                    <label for="modalidade-experimental"><input id="modalidade-experimental" type="checkbox"> Oferecer aula experimental</label>
                 </div>
-                <ul id="modalidade-horarios"></ul>
-                <label for="modalidade-experimental"><input id="modalidade-experimental" type="checkbox"> Oferecer aula experimental</label>
                 <div>
                     <button type="submit" class="btn-smais" value="rascunho">Salvar rascunho</button>
                     <button type="submit" class="btn-smais" value="publicar">Publicar</button>
