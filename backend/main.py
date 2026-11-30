@@ -15,6 +15,7 @@ from backend.database import Base, SessionLocal, engine, get_db, migrar_faixa_us
 from backend.configuracao_site import router as configuracao_site_router
 from backend.models import User
 from backend.eventos import router as eventos_router
+from backend.modalidades import router as modalidades_router
 from backend.midias import ArquivosMidia, router as midias_router
 from backend.presencas import router as presencas_router
 from backend.textos import router as textos_router
@@ -84,6 +85,7 @@ app.include_router(eventos_router)
 app.include_router(textos_router)
 app.include_router(tema_router)
 app.include_router(midias_router)
+app.include_router(modalidades_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -382,6 +384,7 @@ def serve_static_pages(filename: str):
         "painel.html",
         "confirmar-aula.html",
         "eventos.html",
+        "modalidade.html",
         "style.css",
     }
     if filename == "endereco.html" and (PROJECT_ROOT / "endereço.html").exists():

@@ -168,6 +168,10 @@ function setupContactForms() {
 }
 
 // 3. PÁGINA DE AGENDAMENTO DE AULA EXPERIMENTAL (agendamento.html)
+function escaparTextoHtml(texto) {
+    return String(texto).replace(/[&<>]/g, caractere => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[caractere]));
+}
+
 async function setupAgendamentoPage() {
     const turmaSelect = document.getElementById("turma-select");
     const turmasCardsContainer = document.getElementById("turmas-cards-grid");
@@ -193,6 +197,9 @@ async function setupAgendamentoPage() {
         aviso = "Não foi possível carregar os horários. Recarregue a página para tentar novamente.";
     }
 
+    const modalidadeSolicitada = new URLSearchParams(location.search).get("modalidade");
+    if (modalidadeSolicitada) turmas = turmas.filter(turma => turma.modalidade === modalidadeSolicitada);
+
     if (turmaSelect) {
         turmaSelect.replaceChildren(new Option("Escolha uma turma", ""));
         for (const turma of turmas) {
@@ -207,11 +214,11 @@ async function setupAgendamentoPage() {
         if (!turmas.length) turmasCardsContainer.textContent = aviso;
         else turmasCardsContainer.innerHTML = turmas.map(t => `
             <div class="turma-card">
-                <h4>${t.modalidade}</h4>
-                <p><strong>Público:</strong> ${t.publico}</p>
-                <p><strong>Dias:</strong> ${t.dias_semana}</p>
-                <p><strong>Horário:</strong> ${t.horario}</p>
-                <p><strong>Instrutor:</strong> ${t.instrutor}</p>
+                <h4>${escaparTextoHtml(t.modalidade)}</h4>
+                <p><strong>Público:</strong> ${escaparTextoHtml(t.publico)}</p>
+                <p><strong>Dias:</strong> ${escaparTextoHtml(t.dias_semana)}</p>
+                <p><strong>Horário:</strong> ${escaparTextoHtml(t.horario)}</p>
+                <p><strong>Instrutor:</strong> ${escaparTextoHtml(t.instrutor)}</p>
             </div>
         `).join("");
     }
@@ -248,7 +255,7 @@ async function setupAgendamentoPage() {
                 resultBox.innerHTML = `
                     <h4>🎉 Aula Experimental Agendada com Sucesso!</h4>
                     <p><strong>Protocolo:</strong> <code style="font-size:1.8rem;color:var(--tema-claro, #60a5fa);">${body.protocolo}</code></p>
-                    <p><strong>Modalidade:</strong> ${body.modalidade_turma || "Selecionada"} (${body.data_aula})</p>
+                    <p><strong>Modalidade:</strong> ${escaparTextoHtml(body.modalidade_turma || "Selecionada")} (${body.data_aula})</p>
                     <p><strong>Status Atual:</strong> <span class="status-pill status-${body.status}">${body.status.toUpperCase()}</span></p>
                     <p>Guarde seu protocolo ou consulte abaixo com seu e-mail.</p>
                 `;
@@ -289,7 +296,7 @@ async function setupAgendamentoPage() {
                     <div class="consulta-card">
                         <div>
                             <strong>Protocolo: ${item.protocolo}</strong> — ${item.nome_aluno}<br>
-                            <span>Turma: ${item.modalidade_turma || item.turma_id} | Data: ${item.data_aula}</span>
+                            <span>Turma: ${escaparTextoHtml(item.modalidade_turma || item.turma_id)} | Data: ${item.data_aula}</span>
                         </div>
                         <span class="status-pill status-${item.status}">${item.status.toUpperCase()}</span>
                     </div>
@@ -599,7 +606,7 @@ async function renderPainelState() {
             <tr>
                 <td><code>${ag.protocolo}</code></td>
                 <td>${ag.nome_aluno}<br><small>${ag.email} | ${ag.telefone}</small></td>
-                <td>${ag.modalidade_turma || ag.turma_id}</td>
+                <td>${escaparTextoHtml(ag.modalidade_turma || ag.turma_id)}</td>
                 <td>${ag.data_aula}</td>
                 <td><span class="status-pill status-${ag.status}">${ag.status.toUpperCase()}</span></td>
                 <td>
@@ -1103,4 +1110,5 @@ document.addEventListener("DOMContentLoaded", () => {
     setupPainelPage();
     configurarTemaSite();
     iniciarConfiguracaoSite();
+    void import("./modalidades.js");
 });

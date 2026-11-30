@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from backend.database import Base, get_db
 from backend.grade import carregar_grade
 from backend.models import User
+from backend.modalidades import ModalidadeSite
 from backend.security import hash_password, require_roles
 
 router = APIRouter(prefix="/api/v1", tags=["Confirmação de aulas"])
@@ -53,18 +54,26 @@ class CadastroConta(PerfilConta):
 
 def aulas_da_grade(db: Session, dias_anteriores: int = 0):
     grade = carregar_grade(db)
+    modalidades = db.query(ModalidadeSite.id, ModalidadeSite.nome, ModalidadeSite.horarios).filter_by(publicada=True).all()
+    extras = {}
+    nomes = {"adulto": "Jiu-Jitsu Adulto", "infantil": "Jiu-Jitsu Infantil"}
+    for id_, nome, horarios in modalidades:
+        chave = f"m{id_}"
+        nomes[chave] = nome
+        for horario in horarios:
+            extras.setdefault(horario["dia"], []).append((chave, horario["hora"], ""))
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
     aulas = {}
     for offset in range(-dias_anteriores, 7):
         dia = agora.date() + timedelta(days=offset)
-        for grupo, hora, formato in sorted(grade.get(dia.weekday(), ()), key=lambda aula: aula[1]):
+        for grupo, hora, formato in sorted([*grade.get(dia.weekday(), ()), *extras.get(dia.weekday(), ())], key=lambda aula: aula[1]):
             inicio = datetime.fromisoformat(f"{dia}T{hora}").replace(tzinfo=agora.tzinfo)
             aula_id = f"{dia}-{grupo}-{hora.replace(':', '')}"
             aulas[aula_id] = {
                 "id": aula_id,
                 "inicio": inicio.isoformat(),
-                "modalidade": f"Jiu-Jitsu {grupo.capitalize()}",
-                "formato": formato,
+                "modalidade": nomes[grupo],
+                "formato": formato or "Aula",
                 "aberta": inicio > agora,
             }
     return aulas
